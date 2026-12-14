@@ -1,0 +1,240 @@
+#include "HudOverlay.hpp"
+
+#include <imgui.h>
+#include <imgui_impl_glfw.h>
+#include <imgui_impl_opengl3.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <string>
+
+namespace world_bubble::app {
+
+namespace {
+
+std::string formatCount(uint64_t value) {
+    std::string raw = std::to_string(value);
+    std::string out;
+    out.reserve(raw.size() + raw.size() / 3);
+    int group = 0;
+    for (auto it = raw.rbegin(); it != raw.rend(); ++it) {
+        if (group > 0 && group % 3 == 0) {
+            out.push_back(',');
+        }
+        out.push_back(*it);
+        ++group;
+    }
+    std::reverse(out.begin(), out.end());
+    return out;
+}
+
+void drawSavingsBar(const char* label, double pct, uint64_t savedTris, const ImVec4& color) {
+    const float fraction = static_cast<float>(std::clamp(pct / 100.0, 0.0, 1.0));
+    char overlay[96];
+    std::snprintf(overlay, sizeof(overlay), "%.2f%%  (-%s tris)", pct,
+                  formatCount(savedTris).c_str());
+
+    ImGui::TextUnformatted(label);
+    ImGui::PushStyleColor(ImGuiCol_PlotHistogram, color);
+    ImGui::ProgressBar(fraction, ImVec2(-1.0f, 18.0f), overlay);
+    ImGui::PopStyleColor();
+}
+
+} // namespace
+
+HudOverlay::~HudOverlay() {
+    destroy();
+}
+
+bool HudOverlay::initialize(GLFWwindow* window) {
+    if (initialized_) {
+        return true;
+    }
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+
+    ImGuiIO& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    ImGui::StyleColorsDark();
+
+    ImGuiStyle& style = ImGui::GetStyle();
+    style.WindowRounding = 6.0f;
+    style.FrameRounding = 4.0f;
+    style.GrabRounding = 4.0f;
+    style.WindowBorderSize = 1.0f;
+    style.Colors[ImGuiCol_WindowBg] = ImVec4(0.08f, 0.10f, 0.13f, 0.88f);
+
+    if (!ImGui_ImplGlfw_InitForOpenGL(window, true)) {
+        return false;
+    }
+    if (!ImGui_ImplOpenGL3_Init("#version 450")) {
+        ImGui_ImplGlfw_Shutdown();
+        return false;
+    }
+
+    initialized_ = true;
+    return true;
+}
+
+void HudOverlay::destroy() noexcept {
+    if (!initialized_) {
+        return;
+    }
+    ImGui_ImplOpenGL3_Shutdown();
+    ImGui_ImplGlfw_Shutdown();
+    ImGui::DestroyContext();
+    initialized_ = false;
+}
+
+void HudOverlay::setStatusMessage(std::string msg) {
+    statusMessage_ = std::move(msg);
+}
+
+void HudOverlay::beginFrame() noexcept {
+    if (!initialized_) {
+        return;
+    }
+    ImGui_ImplOpenGL3_NewFrame();
+    ImGui_ImplGlfw_NewFrame();
+    ImGui::NewFrame();
+}
+
+void HudOverlay::draw(const RenderTelemetry& telemetry, RenderSettings& settings, bool& droneMode,
+                      float deltaSeconds, const HudActions& actions) {
+    if (!initialized_) {
+        return;
+    }
+
+    const float ms = std::max(0.001f, deltaSeconds * 1000.0f);
+    frameTimeHistory_[historyOffset_] = ms;
+    historyOffset_ = (historyOffset_ + 1) % frameTimeHistory_.size();
+
+    if (!visible_) {
+        ImGui::SetNextWindowPos(ImVec2(14.0f, 14.0f), ImGuiCond_Always);
+        ImGui::Begin("##HudHint", nullptr,
+                     ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+                         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
+                         ImGuiWindowFlags_NoNav);
+        ImGui::Text("HUD oculto (pulsa TAB para mostrar) | %.1f FPS (%.2f ms)", 1000.0f / ms, ms);
+        ImGui::End();
+        return;
+    }
+
+    ImGui::SetNextWindowPos(ImVec2(14.0f, 14.0f), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(410.0f, 680.0f), ImGuiCond_FirstUseEver);
+
+    if (ImGui::Begin("world-bubble-lab | Telemetry & Controls (TAB)")) {
+        const float fps = 1000.0f / ms;
+        ImGui::Text("FPS: %.1f   |   Frame Time: %.2f ms", fps, ms);
+        ImGui::PlotLines(
+            "##FrameTime", frameTimeHistory_.data(), static_cast<int>(frameTimeHistory_.size()),
+            static_cast<int>(historyOffset_), nullptr, 0.0f, 33.3f, ImVec2(-1.0f, 44.0f));
+
+        ImGui::SeparatorText("Streaming & Chunks");
+        ImGui::Text("Chunks cargados: %zu / %u   (Cola: %zu)", telemetry.loadedChunks,
+                    telemetry.totalWorldChunks, telemetry.pendingStreamChunks);
+        ImGui::Text("Visibles: %zu   |   Frustum culled: %zu   |   Occlusion culled: %zu",
+                    telemetry.visibleChunks, telemetry.frustumCulledChunks,
+                    telemetry.occlusionCulledChunks);
+
+        ImGui::SeparatorText("Telemetria de Triangulos y Ahorro");
+        ImGui::Text("Mundo Total (LOD0): %s tris",
+                    formatCount(telemetry.counts.worldTotalTriangles).c_str());
+        ImGui::Text("Triangulos Dibujados: %s tris",
+                    formatCount(telemetry.counts.renderedTriangles).c_str());
+
+        drawSavingsBar("Cuadricula (Grid Streaming)", telemetry.savings.gridSavedPct,
+                       telemetry.savings.gridSavedTriangles, ImVec4(0.24f, 0.56f, 0.86f, 1.0f));
+        drawSavingsBar("Frustum Culling", telemetry.savings.frustumSavedPct,
+                       telemetry.savings.frustumSavedTriangles, ImVec4(0.30f, 0.75f, 0.45f, 1.0f));
+        drawSavingsBar(
+            "Oclusion Hardware (GL_ANY_SAMPLES_PASSED)", telemetry.savings.occlusionSavedPct,
+            telemetry.savings.occlusionSavedTriangles, ImVec4(0.92f, 0.58f, 0.18f, 1.0f));
+        drawSavingsBar("LOD Dinamico + Billboards", telemetry.savings.lodSavedPct,
+                       telemetry.savings.lodSavedTriangles, ImVec4(0.70f, 0.42f, 0.88f, 1.0f));
+        drawSavingsBar("AHORRO TOTAL ACUMULADO", telemetry.savings.totalSavedPct,
+                       telemetry.savings.totalSavedTriangles, ImVec4(0.16f, 0.82f, 0.72f, 1.0f));
+
+        ImGui::Text("Reduccion local: Frustum %.1f%% | Oclusion %.1f%% | LOD %.1f%%",
+                    telemetry.savings.frustumLocalReductionPct,
+                    telemetry.savings.occlusionLocalReductionPct,
+                    telemetry.savings.lodLocalReductionPct);
+
+        ImGui::SeparatorText("Persistencia del Mundo (world_data/)");
+        ImGui::InputInt("Semilla", &settings.worldSeed);
+        if (ImGui::Button("Generar Mundo")) {
+            if (actions.onGenerateWorld) {
+                actions.onGenerateWorld(static_cast<uint32_t>(std::max(1, settings.worldSeed)));
+            }
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Guardar Mundo")) {
+            if (actions.onSaveWorld) {
+                actions.onSaveWorld();
+            }
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Cargar Mundo")) {
+            if (actions.onLoadWorld) {
+                actions.onLoadWorld();
+            }
+        }
+        if (!statusMessage_.empty()) {
+            ImGui::TextColored(ImVec4(0.55f, 0.90f, 0.65f, 1.0f), "%s", statusMessage_.c_str());
+        }
+
+        ImGui::SeparatorText("Optimizaciones en Tiempo Real");
+        ImGui::Checkbox("Grid Streaming (Burbuja)", &settings.enableGridStreaming);
+        ImGui::Checkbox("Frustum Culling (6 planos)", &settings.enableFrustumCulling);
+        ImGui::Checkbox("Occlusion Queries (Hardware)", &settings.enableOcclusionQueries);
+        ImGui::Checkbox("LOD Dinamico (LOD0/1/2 + Billboard)", &settings.enableDynamicLod);
+        ImGui::Checkbox("Mostrar AABBs de Chunks", &settings.showDebugAabbs);
+        ImGui::Checkbox("Colorear por Nivel LOD", &settings.colorByLod);
+
+        ImGui::SliderInt("Radio Burbuja (chunks)", &settings.bubbleRadiusChunks, 2, 10);
+        ImGui::SliderInt("Retardo Streaming (ms)", &settings.streamDelayMs, 0, 500);
+        ImGui::SliderFloat("Escala Distancia LOD", &settings.lodDistanceScale, 0.25f, 2.50f,
+                           "%.2fx");
+        ImGui::SliderFloat("Retardo LOD / Popping (ms)", &settings.lodPoppingDelayMs, 0.0f, 2000.0f,
+                           "%.0f ms");
+
+        ImGui::SeparatorText("Inspeccion Espacial");
+        const ImVec4 btnColor =
+            droneMode ? ImVec4(0.10f, 0.68f, 0.72f, 1.0f) : ImVec4(0.22f, 0.34f, 0.52f, 1.0f);
+        ImGui::PushStyleColor(ImGuiCol_Button, btnColor);
+        if (ImGui::Button("Camara Dron (Vista Cenital)", ImVec2(-1.0f, 34.0f))) {
+            droneMode = !droneMode;
+            if (actions.onToggleDroneMode) {
+                actions.onToggleDroneMode(droneMode);
+            }
+        }
+        ImGui::PopStyleColor();
+
+        if (droneMode) {
+            ImGui::TextColored(ImVec4(0.20f, 0.95f, 0.98f, 1.0f),
+                               "FRUSTUM CONGELADO: inspeccionando cono de vision y burbuja");
+        } else {
+            ImGui::TextDisabled(
+                "Controles: WASD mover | Space/Ctrl subir/bajar | Click Der rotar | TAB HUD");
+        }
+    }
+    ImGui::End();
+}
+
+void HudOverlay::endFrame() noexcept {
+    if (!initialized_) {
+        return;
+    }
+    ImGui::Render();
+    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+}
+
+bool HudOverlay::wantsKeyboard() const noexcept {
+    return initialized_ && ImGui::GetIO().WantCaptureKeyboard;
+}
+
+bool HudOverlay::wantsMouse() const noexcept {
+    return initialized_ && ImGui::GetIO().WantCaptureMouse;
+}
+
+} // namespace world_bubble::app
