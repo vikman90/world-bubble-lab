@@ -32,7 +32,7 @@ flowchart LR
   - `world_bubble_app`: OpenGL 4.5 Core executable using `GLFW`, `GLAD`, `Dear ImGui`, `tinyobjloader`, and `meshoptimizer`.
   - `world_bubble_tests`: `Catch2` v3 unit test suite registered with `CTest`.
 - **Automatic `.obj` LOD Chain & Billboard Baking**: `ObjLoader` parses `.obj`/`.mtl` models with `tinyobjloader`, generates `LOD0` (100%), `LOD1` (~35%), and `LOD2` (~10%) meshes with `meshoptimizer`, and renders a 2D impostor texture into an offscreen FBO at startup.
-- **Real-Time Telemetry & Controls**: Toggle each optimization independently (`Grid Streaming`, `Frustum Culling`, `Occlusion Queries`, `Dynamic LOD`), inject artificial streaming or LOD popping delays, save/load chunks to `world_data/`, or switch to **Cámara Dron (Vista Cenital)** to freeze the player frustum and inspect the active bubble from above.
+- **Real-Time Telemetry & Controls**: Toggle each optimization independently (`Grid Streaming`, `Frustum Culling`, `Occlusion Queries`, `Dynamic LOD`), inject artificial streaming or LOD popping delays, save/load chunks to `world_data/`, or switch to **Drone Camera (Top-Down View)** to freeze the player frustum and inspect the active bubble from above.
 
 ---
 
@@ -76,14 +76,14 @@ ctest --test-dir build --output-on-failure
 | `Left Shift` | 3.2x movement speed boost |
 | `Right Mouse Drag` | Rotate camera view |
 | `TAB` | Show / hide Dear ImGui Telemetry HUD |
-| `C` | Toggle **Cámara Dron (Vista Cenital)** (freezes player frustum) |
+| `C` | Toggle **Drone Camera (Top-Down View)** (freezes player frustum) |
 | `ESC` | Exit application |
 
 ### Interactive HUD Panels
 
 - **Performance & Streaming**: FPS, frame time (ms) sparkline, loaded chunks (`loaded / 24,649`), visible/culled chunk counts, and worker queue depth.
-- **Triangle Savings Telemetry**: Total world baseline (`LOD0`) vs rendered triangles, with world-relative progress bars for **Cuadrícula**, **Frustum**, **Oclusión Hardware**, **LOD Dinámico**, and **Ahorro Total Acumulado**.
-- **World Persistence (`world_data/`)**: Seed input with **Generar Mundo**, **Guardar Mundo**, and **Cargar Mundo** buttons.
+- **Triangle Savings Telemetry**: Total world baseline (`LOD0`) vs rendered triangles, with world-relative progress bars for **Grid Streaming**, **Frustum Culling**, **Hardware Occlusion**, **Dynamic LOD**, and **Total Savings**.
+- **World Persistence (`world_data/`)**: Seed input with **Generate World**, **Save World**, and **Load World** buttons.
 - **Optimization Toggles & Sliders**: Live checkboxes for every optimization stage plus sliders for bubble radius (`2–10` chunks), streaming delay (`0–500 ms`), LOD distance scale (`0.25x–2.50x`), and LOD popping delay (`0–2000 ms`).
 
 ---

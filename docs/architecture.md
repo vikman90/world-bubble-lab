@@ -41,7 +41,7 @@ sequenceDiagram
 ### 1. Asynchronous Chunk Streaming (`ChunkStreamer`)
 - Terrain synthesis (`FastNoiseLite` multi-octave simplex + ridged noise) and disk deserialization (`ChunkSerializer::loadChunk`) run off the render thread inside `ChunkStreamer::workerLoop()`.
 - `WorldRenderer::renderFrame()` bounds GPU uploads to **6 chunks per frame** and adds a `+1` chunk hysteresis ring before unloading chunks (`unloadMargin = effectiveRadius + 1`), preventing frame-time spikes or thrashing along chunk borders.
-- An **epoch counter** (`std::atomic<uint64_t> epoch_`) invalidates in-flight jobs cleanly when the user clicks **Generar Mundo** or **Cargar Mundo**.
+- An **epoch counter** (`std::atomic<uint64_t> epoch_`) invalidates in-flight jobs cleanly when the user clicks **Generate World** or **Load World**.
 
 ### 2. Non-Blocking Hardware Occlusion Queries (`OcclusionSystem`)
 - Issuing a `GL_ANY_SAMPLES_PASSED` query and reading `GL_QUERY_RESULT` in the same frame stalls the CPU until the GPU finishes rasterizing.
@@ -52,7 +52,7 @@ sequenceDiagram
 - Proxy AABBs are drawn after the main terrain/prop depth pass with `glColorMask(GL_FALSE, ...)` and `glDepthMask(GL_FALSE)`.
 
 ### 3. Drone Camera Mode (`Camera::setDroneMode`)
-- Activating **Cámara Dron (Vista Cenital)** snapshots `frozenPlayerViewProj_` and elevates the active viewport above the player's position.
+- Activating **Drone Camera (Top-Down View)** snapshots `frozenPlayerViewProj_` and elevates the active viewport above the player's position.
 - Streaming, frustum culling, occlusion proxy queries, and LOD selection continue evaluating against the **frozen player pose**, while `DebugRenderer` draws the 12 edges of the frozen frustum cone (`Frustum::computeCorners(inverse(playerVp))`) and color-coded chunk AABBs:
   - **Green**: Visible chunks
   - **Red**: Culled by 6-plane frustum check
