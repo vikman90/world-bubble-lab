@@ -7,6 +7,11 @@
 
 A **C++20 / CMake / Windows OpenGL 4.5 Core Profile** graphics engineering sandbox demonstrating real-time open-world spatial streaming, culling, and LOD optimization techniques across a $10 \times 10\text{ km}$ procedural world partitioned into $64 \times 64\text{ m}$ chunks ($157 \times 157 = 24{,}649$ chunks).
 
+| Player View & Telemetry HUD | Drone Camera (Frozen Frustum & Chunk AABBs) |
+| :---: | :---: |
+| ![Player View](docs/images/hero-hud.png) | ![Drone Camera](docs/images/drone-frustum.png) |
+| *Procedural terrain, `meshoptimizer` LODs, FBO billboards, and live triangle-savings breakdown.* | *Top-down inspection of the frozen player frustum (cyan) and visible / frustum-culled / occluded chunk AABBs.* |
+
 ---
 
 ## Architecture Pipeline
