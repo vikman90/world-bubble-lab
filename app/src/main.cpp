@@ -1,11 +1,14 @@
-#include "ObjLoader.hpp"
-#include "Shader.hpp"
+#include "Camera.hpp"
+#include "WorldRenderer.hpp"
+#include "world_bubble/core/WorldConfig.hpp"
 
 #include <GLFW/glfw3.h>
 #include <glad/glad.h>
 
+#include <chrono>
 #include <iostream>
 #include <string>
+#include <thread>
 
 int main(int argc, char** argv) {
     bool smokeTest = false;
@@ -34,6 +37,7 @@ int main(int argc, char** argv) {
         return 1;
     }
     glfwMakeContextCurrent(window);
+    glfwSwapInterval(1);
 
     if (!gladLoadGLLoader(reinterpret_cast<GLADloadproc>(glfwGetProcAddress))) {
         std::cerr << "Failed to initialize GLAD\n";
@@ -49,50 +53,69 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    world_bubble::app::Shader propShader;
+    glEnable(GL_DEPTH_TEST);
+    glEnable(GL_CULL_FACE);
+    glCullFace(GL_BACK);
+
+    world_bubble::core::WorldConfig config;
+    world_bubble::app::WorldRenderer renderer;
     std::string err;
-    if (!propShader.loadFromFiles(world_bubble::app::resolveAssetPath("shaders/prop.vert"),
-                                  world_bubble::app::resolveAssetPath("shaders/prop.frag"), &err)) {
-        std::cerr << err << "\n";
+    if (!renderer.initialize(config, "world_data", &err)) {
+        std::cerr << "Renderer initialization failed: " << err << "\n";
         glfwDestroyWindow(window);
         glfwTerminate();
         return 1;
     }
 
-    auto building = world_bubble::app::ObjLoader::loadModel(
-        world_bubble::app::resolveAssetPath("models/building.obj"), propShader,
-        glm::vec3(0.8f, 0.78f, 0.72f), &err);
-    if (!building) {
-        std::cerr << "Building load failed: " << err << "\n";
-        glfwDestroyWindow(window);
-        glfwTerminate();
-        return 1;
-    }
+    world_bubble::app::Camera camera;
+    camera.setPosition(config.worldCenter() + glm::vec3{0.0f, 52.0f, 0.0f});
+    world_bubble::app::RenderSettings settings;
 
-    auto tree = world_bubble::app::ObjLoader::loadModel(
-        world_bubble::app::resolveAssetPath("models/tree.obj"), propShader,
-        glm::vec3(0.22f, 0.52f, 0.22f), &err);
-    if (!tree) {
-        std::cerr << "Tree load failed: " << err << "\n";
-        building->destroy();
-        glfwDestroyWindow(window);
-        glfwTerminate();
-        return 1;
-    }
+    int frame = 0;
+    auto prevTime = std::chrono::steady_clock::now();
+    world_bubble::app::RenderTelemetry lastTelemetry{};
 
-    std::cout << "GL Renderer: " << glGetString(GL_RENDERER) << "\n";
-    std::cout << "building.obj tris -> LOD0: " << building->lods[0].triangleCount()
-              << ", LOD1: " << building->lods[1].triangleCount()
-              << ", LOD2: " << building->lods[2].triangleCount()
-              << ", Billboard: " << building->trianglesForLod(3) << "\n";
-    std::cout << "tree.obj tris     -> LOD0: " << tree->lods[0].triangleCount()
-              << ", LOD1: " << tree->lods[1].triangleCount()
-              << ", LOD2: " << tree->lods[2].triangleCount()
-              << ", Billboard: " << tree->trianglesForLod(3) << "\n";
+    while (!glfwWindowShouldClose(window)) {
+        const auto now = std::chrono::steady_clock::now();
+        const float dt = std::chrono::duration<float>(now - prevTime).count();
+        prevTime = now;
+
+        int fbW = 1280;
+        int fbH = 720;
+        glfwGetFramebufferSize(window, &fbW, &fbH);
+        if (fbW > 0 && fbH > 0) {
+            glViewport(0, 0, fbW, fbH);
+            camera.setAspectRatio(static_cast<float>(fbW) / static_cast<float>(fbH));
+        }
+
+        glClearColor(0.58f, 0.72f, 0.86f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+        lastTelemetry = renderer.renderFrame(camera, settings, dt);
+        glfwSwapBuffers(window);
+        glfwPollEvents();
+
+        if (smokeTest) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(15));
+            if (++frame >= 15 && lastTelemetry.loadedChunks > 0) {
+                break;
+            }
+            if (frame >= 60) {
+                break;
+            }
+        }
+    }
 
     const GLenum glErr = glGetError();
-    building->destroy();
-    tree->destroy();
+    if (smokeTest) {
+        std::cout << "Smoke test rendered " << frame
+                  << " frames | loadedChunks=" << lastTelemetry.loadedChunks
+                  << " | visibleChunks=" << lastTelemetry.visibleChunks
+                  << " | renderedTris=" << lastTelemetry.counts.renderedTriangles
+                  << " | totalSaved=" << lastTelemetry.savings.totalSavedPct << "%\n";
+    }
+
+    renderer.destroy();
     glfwDestroyWindow(window);
     glfwTerminate();
 
