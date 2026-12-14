@@ -1,0 +1,57 @@
+name: Windows CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    name: MSVC Build, CTest & Format Check
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MSVC x64 developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Verify C++ formatting (clang-format)
+        shell: pwsh
+        run: |
+          $cf = Get-Command clang-format -ErrorAction SilentlyContinue
+          if (-not $cf) {
+            $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+            if (Test-Path $vswhere) {
+              $vsPath = & $vswhere -latest -products * -property installationPath
+              $candidate = Join-Path $vsPath "VC\Tools\Llvm\x64\bin\clang-format.exe"
+              if (Test-Path $candidate) {
+                $cf = Get-Command $candidate
+              }
+            }
+          }
+          if (-not $cf) {
+            throw "clang-format executable not found on runner"
+          }
+          Write-Host "Using clang-format: $($cf.Source)"
+          $files = Get-ChildItem core, app, tests -Recurse -Include *.hpp,*.cpp |
+                   ForEach-Object { $_.FullName }
+          & $cf.Source --dry-run --Werror $files
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Configure CMake
+        shell: pwsh
+        run: cmake -B build -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+
+      - name: Build all targets (Release)
+        shell: pwsh
+        run: cmake --build build --config Release --parallel
+
+      - name: Run unit tests (CTest)
+        shell: pwsh
+        run: ctest --test-dir build -C Release --output-on-failure
