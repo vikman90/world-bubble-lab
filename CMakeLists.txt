@@ -75,7 +75,7 @@ FetchContent_Declare(
 FetchContent_Declare(
     glad
     GIT_REPOSITORY https://github.com/rtryan98/glad.git
-    GIT_TAG master
+    GIT_TAG c4595e55f68fc0c4216f8c57c91bacd55f193953
     GIT_SHALLOW TRUE
 )
 
