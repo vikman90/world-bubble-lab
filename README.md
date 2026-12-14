@@ -1,6 +1,6 @@
 # world-bubble-lab
 
-[![Windows CI](https://github.com/OWNER/world-bubble-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/world-bubble-lab/actions/workflows/ci.yml)
+[![Windows CI](https://github.com/vikman90/world-bubble-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/vikman90/world-bubble-lab/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C.svg)](https://en.cppreference.com/w/cpp/20)
 [![OpenGL](https://img.shields.io/badge/OpenGL-4.5%20Core-5586A4.svg)](https://www.khronos.org/opengl/)
