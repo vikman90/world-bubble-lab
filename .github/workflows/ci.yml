@@ -45,13 +45,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Configure CMake
-        shell: pwsh
-        run: cmake -B build -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+        shell: cmd
+        run: cmake -B build -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -Wno-deprecated -Wno-dev
 
       - name: Build all targets (Release)
-        shell: pwsh
+        shell: cmd
         run: cmake --build build --config Release --parallel
 
       - name: Run unit tests (CTest)
-        shell: pwsh
+        shell: cmd
         run: ctest --test-dir build -C Release --output-on-failure
