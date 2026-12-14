@@ -128,14 +128,14 @@ int Application::run(bool smokeTest) {
     actions.onGenerateWorld = [&](uint32_t seed) {
         settings_.worldSeed = static_cast<int>(seed);
         renderer_.regenerateWorld(seed);
-        hud_.setStatusMessage("Nuevo mundo generado (seed " + std::to_string(seed) + ")");
+        hud_.setStatusMessage("Generated new world (seed " + std::to_string(seed) + ")");
     };
     actions.onSaveWorld = [&]() {
         std::string saveErr;
         if (renderer_.saveWorld(worldDir_, &saveErr)) {
-            hud_.setStatusMessage("Mundo guardado en world_data/");
+            hud_.setStatusMessage("World saved to world_data/");
         } else {
-            hud_.setStatusMessage("Error al guardar: " + saveErr);
+            hud_.setStatusMessage("Save failed: " + saveErr);
         }
     };
     actions.onLoadWorld = [&]() {
@@ -143,9 +143,9 @@ int Application::run(bool smokeTest) {
         std::string loadErr;
         if (renderer_.loadWorld(worldDir_, loadedSeed, &loadErr)) {
             settings_.worldSeed = static_cast<int>(loadedSeed);
-            hud_.setStatusMessage("Mundo cargado (seed " + std::to_string(loadedSeed) + ")");
+            hud_.setStatusMessage("World loaded (seed " + std::to_string(loadedSeed) + ")");
         } else {
-            hud_.setStatusMessage("Error al cargar: " + loadErr);
+            hud_.setStatusMessage("Load failed: " + loadErr);
         }
     };
     actions.onToggleDroneMode = [&](bool enabled) { camera_.setDroneMode(enabled); };

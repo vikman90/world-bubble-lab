@@ -115,7 +115,7 @@ void HudOverlay::draw(const RenderTelemetry& telemetry, RenderSettings& settings
                      ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                          ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
                          ImGuiWindowFlags_NoNav);
-        ImGui::Text("HUD oculto (pulsa TAB para mostrar) | %.1f FPS (%.2f ms)", 1000.0f / ms, ms);
+        ImGui::Text("HUD hidden (press TAB to show) | %.1f FPS (%.2f ms)", 1000.0f / ms, ms);
         ImGui::End();
         return;
     }
@@ -131,50 +131,50 @@ void HudOverlay::draw(const RenderTelemetry& telemetry, RenderSettings& settings
             static_cast<int>(historyOffset_), nullptr, 0.0f, 33.3f, ImVec2(-1.0f, 44.0f));
 
         ImGui::SeparatorText("Streaming & Chunks");
-        ImGui::Text("Chunks cargados: %zu / %u   (Cola: %zu)", telemetry.loadedChunks,
+        ImGui::Text("Loaded chunks: %zu / %u   (Queue: %zu)", telemetry.loadedChunks,
                     telemetry.totalWorldChunks, telemetry.pendingStreamChunks);
-        ImGui::Text("Visibles: %zu   |   Frustum culled: %zu   |   Occlusion culled: %zu",
+        ImGui::Text("Visible: %zu   |   Frustum culled: %zu   |   Occlusion culled: %zu",
                     telemetry.visibleChunks, telemetry.frustumCulledChunks,
                     telemetry.occlusionCulledChunks);
 
-        ImGui::SeparatorText("Telemetria de Triangulos y Ahorro");
-        ImGui::Text("Mundo Total (LOD0): %s tris",
+        ImGui::SeparatorText("Triangle & Savings Telemetry");
+        ImGui::Text("World Total (LOD0): %s tris",
                     formatCount(telemetry.counts.worldTotalTriangles).c_str());
-        ImGui::Text("Triangulos Dibujados: %s tris",
+        ImGui::Text("Rendered Triangles: %s tris",
                     formatCount(telemetry.counts.renderedTriangles).c_str());
 
-        drawSavingsBar("Cuadricula (Grid Streaming)", telemetry.savings.gridSavedPct,
+        drawSavingsBar("Grid Streaming (Bubble)", telemetry.savings.gridSavedPct,
                        telemetry.savings.gridSavedTriangles, ImVec4(0.24f, 0.56f, 0.86f, 1.0f));
         drawSavingsBar("Frustum Culling", telemetry.savings.frustumSavedPct,
                        telemetry.savings.frustumSavedTriangles, ImVec4(0.30f, 0.75f, 0.45f, 1.0f));
         drawSavingsBar(
-            "Oclusion Hardware (GL_ANY_SAMPLES_PASSED)", telemetry.savings.occlusionSavedPct,
+            "Hardware Occlusion (GL_ANY_SAMPLES_PASSED)", telemetry.savings.occlusionSavedPct,
             telemetry.savings.occlusionSavedTriangles, ImVec4(0.92f, 0.58f, 0.18f, 1.0f));
-        drawSavingsBar("LOD Dinamico + Billboards", telemetry.savings.lodSavedPct,
+        drawSavingsBar("Dynamic LOD + Billboards", telemetry.savings.lodSavedPct,
                        telemetry.savings.lodSavedTriangles, ImVec4(0.70f, 0.42f, 0.88f, 1.0f));
-        drawSavingsBar("AHORRO TOTAL ACUMULADO", telemetry.savings.totalSavedPct,
+        drawSavingsBar("TOTAL SAVINGS", telemetry.savings.totalSavedPct,
                        telemetry.savings.totalSavedTriangles, ImVec4(0.16f, 0.82f, 0.72f, 1.0f));
 
-        ImGui::Text("Reduccion local: Frustum %.1f%% | Oclusion %.1f%% | LOD %.1f%%",
+        ImGui::Text("Local reduction: Frustum %.1f%% | Occlusion %.1f%% | LOD %.1f%%",
                     telemetry.savings.frustumLocalReductionPct,
                     telemetry.savings.occlusionLocalReductionPct,
                     telemetry.savings.lodLocalReductionPct);
 
-        ImGui::SeparatorText("Persistencia del Mundo (world_data/)");
-        ImGui::InputInt("Semilla", &settings.worldSeed);
-        if (ImGui::Button("Generar Mundo")) {
+        ImGui::SeparatorText("World Persistence (world_data/)");
+        ImGui::InputInt("Seed", &settings.worldSeed);
+        if (ImGui::Button("Generate World")) {
             if (actions.onGenerateWorld) {
                 actions.onGenerateWorld(static_cast<uint32_t>(std::max(1, settings.worldSeed)));
             }
         }
         ImGui::SameLine();
-        if (ImGui::Button("Guardar Mundo")) {
+        if (ImGui::Button("Save World")) {
             if (actions.onSaveWorld) {
                 actions.onSaveWorld();
             }
         }
         ImGui::SameLine();
-        if (ImGui::Button("Cargar Mundo")) {
+        if (ImGui::Button("Load World")) {
             if (actions.onLoadWorld) {
                 actions.onLoadWorld();
             }
@@ -183,26 +183,25 @@ void HudOverlay::draw(const RenderTelemetry& telemetry, RenderSettings& settings
             ImGui::TextColored(ImVec4(0.55f, 0.90f, 0.65f, 1.0f), "%s", statusMessage_.c_str());
         }
 
-        ImGui::SeparatorText("Optimizaciones en Tiempo Real");
-        ImGui::Checkbox("Grid Streaming (Burbuja)", &settings.enableGridStreaming);
-        ImGui::Checkbox("Frustum Culling (6 planos)", &settings.enableFrustumCulling);
+        ImGui::SeparatorText("Real-Time Optimizations");
+        ImGui::Checkbox("Grid Streaming (Bubble)", &settings.enableGridStreaming);
+        ImGui::Checkbox("Frustum Culling (6 Planes)", &settings.enableFrustumCulling);
         ImGui::Checkbox("Occlusion Queries (Hardware)", &settings.enableOcclusionQueries);
-        ImGui::Checkbox("LOD Dinamico (LOD0/1/2 + Billboard)", &settings.enableDynamicLod);
-        ImGui::Checkbox("Mostrar AABBs de Chunks", &settings.showDebugAabbs);
-        ImGui::Checkbox("Colorear por Nivel LOD", &settings.colorByLod);
+        ImGui::Checkbox("Dynamic LOD (LOD0/1/2 + Billboard)", &settings.enableDynamicLod);
+        ImGui::Checkbox("Show Chunk AABBs", &settings.showDebugAabbs);
+        ImGui::Checkbox("Color by LOD Level", &settings.colorByLod);
 
-        ImGui::SliderInt("Radio Burbuja (chunks)", &settings.bubbleRadiusChunks, 2, 10);
-        ImGui::SliderInt("Retardo Streaming (ms)", &settings.streamDelayMs, 0, 500);
-        ImGui::SliderFloat("Escala Distancia LOD", &settings.lodDistanceScale, 0.25f, 2.50f,
-                           "%.2fx");
-        ImGui::SliderFloat("Retardo LOD / Popping (ms)", &settings.lodPoppingDelayMs, 0.0f, 2000.0f,
+        ImGui::SliderInt("Bubble Radius (chunks)", &settings.bubbleRadiusChunks, 2, 10);
+        ImGui::SliderInt("Streaming Delay (ms)", &settings.streamDelayMs, 0, 500);
+        ImGui::SliderFloat("LOD Distance Scale", &settings.lodDistanceScale, 0.25f, 2.50f, "%.2fx");
+        ImGui::SliderFloat("LOD Popping Delay (ms)", &settings.lodPoppingDelayMs, 0.0f, 2000.0f,
                            "%.0f ms");
 
-        ImGui::SeparatorText("Inspeccion Espacial");
+        ImGui::SeparatorText("Spatial Inspection");
         const ImVec4 btnColor =
             droneMode ? ImVec4(0.10f, 0.68f, 0.72f, 1.0f) : ImVec4(0.22f, 0.34f, 0.52f, 1.0f);
         ImGui::PushStyleColor(ImGuiCol_Button, btnColor);
-        if (ImGui::Button("Camara Dron (Vista Cenital)", ImVec2(-1.0f, 34.0f))) {
+        if (ImGui::Button("Drone Camera (Top-Down View)", ImVec2(-1.0f, 34.0f))) {
             droneMode = !droneMode;
             if (actions.onToggleDroneMode) {
                 actions.onToggleDroneMode(droneMode);
@@ -212,10 +211,10 @@ void HudOverlay::draw(const RenderTelemetry& telemetry, RenderSettings& settings
 
         if (droneMode) {
             ImGui::TextColored(ImVec4(0.20f, 0.95f, 0.98f, 1.0f),
-                               "FRUSTUM CONGELADO: inspeccionando cono de vision y burbuja");
+                               "FRUSTUM FROZEN: inspecting view cone and active bubble");
         } else {
             ImGui::TextDisabled(
-                "Controles: WASD mover | Space/Ctrl subir/bajar | Click Der rotar | TAB HUD");
+                "Controls: WASD move | Space/Ctrl up/down | Right-Drag look | TAB HUD");
         }
     }
     ImGui::End();
