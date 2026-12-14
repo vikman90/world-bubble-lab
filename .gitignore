@@ -1,0 +1,34 @@
+# Build directories
+build/
+out/
+cmake-build-*/
+CMakeUserPresets.json
+
+# IDE / Editor state
+.vs/
+.vscode/
+.idea/
+.cache/
+*.suo
+*.user
+*.sln
+*.vcxproj*
+
+# Compiled binaries & MSVC artifacts
+*.exe
+*.obj
+*.o
+*.pdb
+*.ilk
+*.lib
+*.a
+*.dll
+*.exp
+*.idb
+*.log
+*.tlog
+
+# Runtime generated world storage
+world_data/
+Testing/
+imgui.ini
