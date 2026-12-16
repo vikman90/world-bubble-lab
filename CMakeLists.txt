@@ -230,6 +230,10 @@ if(WORLD_BUBBLE_BUILD_APP AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/app/src/main.c
 
     if(WIN32)
         target_link_libraries(world_bubble_app PRIVATE opengl32)
+        set_target_properties(world_bubble_app PROPERTIES WIN32_EXECUTABLE TRUE)
+        if(MSVC)
+            target_link_options(world_bubble_app PRIVATE /ENTRY:mainCRTStartup)
+        endif()
     endif()
 
     target_compile_definitions(world_bubble_app
