@@ -282,7 +282,7 @@ RenderTelemetry WorldRenderer::renderFrame(const Camera& camera, const RenderSet
         }
     }
 
-    auto ready = streamer_->consumeReadyChunks(6);
+    auto ready = streamer_->consumeReadyChunks(12);
     for (core::ChunkData& chunk : ready) {
         const int dx = std::abs(chunk.coord.x - playerChunk.x);
         const int dz = std::abs(chunk.coord.z - playerChunk.z);

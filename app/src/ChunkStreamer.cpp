@@ -1,15 +1,17 @@
 #include "ChunkStreamer.hpp"
 
 #include "world_bubble/core/ChunkSerializer.hpp"
+#include "world_bubble/core/WorldGenerator.hpp"
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <memory>
 
 namespace world_bubble::app {
 
 ChunkStreamer::ChunkStreamer(core::WorldConfig config, std::filesystem::path worldDir)
-    : config_(config), worldDir_(std::move(worldDir)),
-      generator_(std::make_unique<core::WorldGenerator>(config_)) {
+    : config_(config), worldDir_(std::move(worldDir)) {
     worker_ = std::thread(&ChunkStreamer::workerLoop, this);
 }
 
@@ -31,7 +33,7 @@ int ChunkStreamer::streamDelayMs() const noexcept {
 
 size_t ChunkStreamer::pendingCount() const noexcept {
     std::lock_guard<std::mutex> lock(mutex_);
-    return requestQueue_.size() + readyQueue_.size();
+    return requestQueue_.size() + readyQueue_.size() + (inFlight_.has_value() ? 1u : 0u);
 }
 
 const core::WorldConfig& ChunkStreamer::config() const noexcept {
@@ -46,8 +48,8 @@ void ChunkStreamer::updateBubble(
         int distSq;
     };
 
-    std::vector<Candidate> needed;
     const int r = std::max(1, radiusChunks);
+    std::vector<Candidate> needed;
     needed.reserve(static_cast<size_t>((2 * r + 1) * (2 * r + 1)));
 
     for (int dz = -r; dz <= r; ++dz) {
@@ -65,29 +67,49 @@ void ChunkStreamer::updateBubble(
         }
     }
 
-    if (needed.empty()) {
-        return;
-    }
-
     std::sort(needed.begin(), needed.end(),
               [](const Candidate& a, const Candidate& b) { return a.distSq < b.distSq; });
 
+    bool shouldNotify = false;
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        for (const Candidate& cand : needed) {
-            if (!queuedOrInFlight_.contains(cand.coord)) {
-                queuedOrInFlight_.insert(cand.coord);
-                requestQueue_.push_back(cand.coord);
+
+        // Prune stale out-of-bubble entries from readyQueue_ so shrinking the bubble
+        // or moving quickly does not waste main-thread upload budget on old chunks.
+        const int keepMargin = r + 1;
+        for (auto it = readyQueue_.begin(); it != readyQueue_.end();) {
+            const int dx = std::abs(it->coord.x - center.x);
+            const int dz = std::abs(it->coord.z - center.z);
+            if (dx > keepMargin || dz > keepMargin) {
+                readySet_.erase(it->coord);
+                it = readyQueue_.erase(it);
+            } else {
+                ++it;
             }
         }
+
+        // Replace pending queue with current closest-first targets excluding in-flight and ready.
+        requestQueue_.clear();
+        for (const Candidate& cand : needed) {
+            if ((inFlight_.has_value() && *inFlight_ == cand.coord) ||
+                readySet_.contains(cand.coord)) {
+                continue;
+            }
+            requestQueue_.push_back(cand.coord);
+        }
+        shouldNotify = !requestQueue_.empty();
     }
-    cv_.notify_one();
+
+    if (shouldNotify) {
+        cv_.notify_one();
+    }
 }
 
 std::vector<core::ChunkData> ChunkStreamer::consumeReadyChunks(size_t maxCount) {
     std::vector<core::ChunkData> out;
     std::lock_guard<std::mutex> lock(mutex_);
     while (!readyQueue_.empty() && out.size() < maxCount) {
+        readySet_.erase(readyQueue_.front().coord);
         out.push_back(std::move(readyQueue_.front()));
         readyQueue_.pop_front();
     }
@@ -100,12 +122,12 @@ void ChunkStreamer::resetWorld(core::WorldConfig newConfig, bool loadFromDisk,
     {
         std::lock_guard<std::mutex> lock(mutex_);
         requestQueue_.clear();
-        queuedOrInFlight_.clear();
+        inFlight_.reset();
+        readySet_.clear();
         readyQueue_.clear();
         config_ = newConfig;
         loadFromDisk_ = loadFromDisk;
         worldDir_ = worldDir;
-        generator_ = std::make_unique<core::WorldGenerator>(config_);
     }
     cv_.notify_all();
 }
@@ -145,12 +167,15 @@ bool ChunkStreamer::saveWorldToDisk(const std::filesystem::path& worldDir,
 }
 
 void ChunkStreamer::workerLoop() {
+    uint64_t workerEpoch = 0;
+    std::unique_ptr<core::WorldGenerator> localGen;
+
     while (!stopRequested_.load()) {
         core::ChunkCoord target{};
         uint64_t jobEpoch = 0;
         bool useDisk = false;
         std::filesystem::path dir;
-        std::unique_ptr<core::WorldGenerator> localGen;
+        core::WorldConfig localConfig{};
 
         {
             std::unique_lock<std::mutex> lock(mutex_);
@@ -160,11 +185,16 @@ void ChunkStreamer::workerLoop() {
             }
             target = requestQueue_.front();
             requestQueue_.pop_front();
+            inFlight_ = target;
             jobEpoch = epoch_.load();
             useDisk = loadFromDisk_;
             dir = worldDir_;
-            // Snapshot generator config safely if needed
-            localGen = std::make_unique<core::WorldGenerator>(config_);
+            localConfig = config_;
+        }
+
+        if (!localGen || jobEpoch != workerEpoch) {
+            localGen = std::make_unique<core::WorldGenerator>(localConfig);
+            workerEpoch = jobEpoch;
         }
 
         const int delay = streamDelayMs_.load();
@@ -173,6 +203,8 @@ void ChunkStreamer::workerLoop() {
         }
 
         if (stopRequested_.load() || jobEpoch != epoch_.load()) {
+            std::lock_guard<std::mutex> lock(mutex_);
+            inFlight_.reset();
             continue;
         }
 
@@ -186,8 +218,9 @@ void ChunkStreamer::workerLoop() {
 
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            queuedOrInFlight_.erase(target);
-            if (jobEpoch == epoch_.load()) {
+            inFlight_.reset();
+            if (jobEpoch == epoch_.load() && !readySet_.contains(target)) {
+                readySet_.insert(target);
                 readyQueue_.push_back(std::move(*chunk));
             }
         }

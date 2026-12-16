@@ -229,7 +229,7 @@ void HudOverlay::endFrame() noexcept {
 }
 
 bool HudOverlay::wantsKeyboard() const noexcept {
-    return initialized_ && ImGui::GetIO().WantCaptureKeyboard;
+    return initialized_ && ImGui::GetIO().WantTextInput;
 }
 
 bool HudOverlay::wantsMouse() const noexcept {

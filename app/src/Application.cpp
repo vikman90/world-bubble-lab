@@ -184,10 +184,28 @@ int Application::run(bool smokeTest) {
 
         if (smokeTest) {
             std::this_thread::sleep_for(std::chrono::milliseconds(15));
-            if (++frame >= 15 && lastTelemetry.loadedChunks > 0) {
-                break;
-            }
-            if (frame >= 60) {
+            ++frame;
+            if (frame == 15) {
+                if (lastTelemetry.loadedChunks == 0) {
+                    std::cerr << "Smoke test failed: no chunks streamed in phase 1\n";
+                    shutdown();
+                    return 1;
+                }
+                // Phase 2: disable Grid Streaming and move +3 chunks on X
+                settings_.enableGridStreaming = false;
+                camera_.setPosition(camera_.playerPosition() + glm::vec3{192.0f, 0.0f, 0.0f});
+            } else if (frame == 30) {
+                // Phase 3: re-enable Grid Streaming and move +4 chunks on X
+                settings_.enableGridStreaming = true;
+                camera_.setPosition(camera_.playerPosition() + glm::vec3{256.0f, 0.0f, 0.0f});
+            } else if (frame >= 55) {
+                if (lastTelemetry.loadedChunks == 0 || lastTelemetry.pendingStreamChunks > 600) {
+                    std::cerr << "Smoke test failed: streaming recovery anomaly (loaded="
+                              << lastTelemetry.loadedChunks
+                              << ", pending=" << lastTelemetry.pendingStreamChunks << ")\n";
+                    shutdown();
+                    return 1;
+                }
                 break;
             }
         }

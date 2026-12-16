@@ -2,14 +2,13 @@
 
 #include "world_bubble/core/ChunkData.hpp"
 #include "world_bubble/core/WorldConfig.hpp"
-#include "world_bubble/core/WorldGenerator.hpp"
 
 #include <atomic>
 #include <condition_variable>
 #include <deque>
 #include <filesystem>
-#include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <unordered_set>
@@ -52,7 +51,6 @@ private:
 
     core::WorldConfig config_{};
     std::filesystem::path worldDir_;
-    std::unique_ptr<core::WorldGenerator> generator_;
     bool loadFromDisk_ = false;
     std::atomic<int> streamDelayMs_{0};
     std::atomic<uint64_t> epoch_{1};
@@ -61,7 +59,8 @@ private:
     mutable std::mutex mutex_;
     std::condition_variable cv_;
     std::deque<core::ChunkCoord> requestQueue_;
-    std::unordered_set<core::ChunkCoord, core::ChunkCoordHash> queuedOrInFlight_;
+    std::optional<core::ChunkCoord> inFlight_;
+    std::unordered_set<core::ChunkCoord, core::ChunkCoordHash> readySet_;
     std::deque<core::ChunkData> readyQueue_;
 
     std::thread worker_;
