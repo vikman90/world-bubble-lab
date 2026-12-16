@@ -15,7 +15,9 @@
 #include <glm/vec3.hpp>
 
 #include <array>
+#include <cstdint>
 #include <filesystem>
+#include <limits>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -25,7 +27,9 @@ namespace world_bubble::app {
 
 /// Real-time toggles and parameters manipulated from the Dear ImGui HUD.
 struct RenderSettings {
-    bool enableGridStreaming = true;
+    static constexpr int kMinBubbleRadius = 2;
+    static constexpr int kMaxBubbleRadius = 78; // Full 157x157 world (10 x 10 km)
+
     bool enableFrustumCulling = true;
     bool enableOcclusionQueries = true;
     bool enableDynamicLod = true;
@@ -36,6 +40,10 @@ struct RenderSettings {
     float lodDistanceScale = 1.0f;
     float lodPoppingDelayMs = 0.0f;
     int worldSeed = 1337;
+
+    [[nodiscard]] constexpr bool isFullWorld() const noexcept {
+        return bubbleRadiusChunks >= kMaxBubbleRadius;
+    }
 };
 
 /// Frame telemetry reported to the HUD and smoke-test harness.
@@ -126,6 +134,11 @@ private:
     std::array<uint32_t, 4> terrainIndexCounts_{};
 
     std::unordered_map<core::ChunkCoord, ChunkGpu, core::ChunkCoordHash> chunks_;
+    core::ChunkCoord lastStreamCenter_{std::numeric_limits<int32_t>::min(),
+                                       std::numeric_limits<int32_t>::min()};
+    int lastStreamRadius_ = -1;
+    uint64_t worldRevision_ = 1;
+    uint64_t lastStreamRevision_ = 0;
 };
 
 } // namespace world_bubble::app

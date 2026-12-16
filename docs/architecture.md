@@ -40,7 +40,7 @@ sequenceDiagram
 
 ### 1. Asynchronous Chunk Streaming (`ChunkStreamer`)
 - Terrain synthesis (`FastNoiseLite` multi-octave simplex + ridged noise) and disk deserialization (`ChunkSerializer::loadChunk`) run off the render thread inside `ChunkStreamer::workerLoop()`.
-- `WorldRenderer::renderFrame()` bounds GPU uploads to **6 chunks per frame** and adds a `+1` chunk hysteresis ring before unloading chunks (`unloadMargin = effectiveRadius + 1`), preventing frame-time spikes or thrashing along chunk borders.
+- `WorldRenderer::renderFrame()` bounds GPU uploads to **16 chunks per frame**, refreshes the streaming queue only when the player chunk, bubble radius, or world revision changes, and adds a `+1` chunk hysteresis ring before unloading chunks (`unloadMargin = effectiveRadius + 1`, disabled when radius is set to `78 = Full World`), preventing frame-time spikes or thrashing along chunk borders.
 - An **epoch counter** (`std::atomic<uint64_t> epoch_`) invalidates in-flight jobs cleanly when the user clicks **Generate World** or **Load World**.
 
 ### 2. Non-Blocking Hardware Occlusion Queries (`OcclusionSystem`)

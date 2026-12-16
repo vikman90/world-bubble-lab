@@ -37,7 +37,7 @@ flowchart LR
   - `world_bubble_app`: OpenGL 4.5 Core executable using `GLFW`, `GLAD`, `Dear ImGui`, `tinyobjloader`, and `meshoptimizer`.
   - `world_bubble_tests`: `Catch2` v3 unit test suite registered with `CTest`.
 - **Automatic `.obj` LOD Chain & Billboard Baking**: `ObjLoader` parses `.obj`/`.mtl` models with `tinyobjloader`, generates `LOD0` (100%), `LOD1` (~35%), and `LOD2` (~10%) meshes with `meshoptimizer`, and renders a 2D impostor texture into an offscreen FBO at startup.
-- **Real-Time Telemetry & Controls**: Toggle each optimization independently (`Grid Streaming`, `Frustum Culling`, `Occlusion Queries`, `Dynamic LOD`), inject artificial streaming or LOD popping delays, save/load chunks to `world_data/`, or switch to **Drone Camera (Top-Down View)** to freeze the player frustum and inspect the active bubble from above.
+- **Real-Time Telemetry & Controls**: Adjust the unified **Streaming Bubble Radius** (`2–78` chunks, where `78` loads the entire $10 \times 10\text{ km}$ world), toggle culling and LOD stages independently (`Frustum Culling`, `Occlusion Queries`, `Dynamic LOD`), inject artificial streaming or LOD popping delays, save/load chunks to `world_data/`, or switch to **Drone Camera (Top-Down View)** to freeze the player frustum and inspect the active bubble from above.
 
 ---
 
@@ -89,7 +89,7 @@ ctest --test-dir build --output-on-failure
 - **Performance & Streaming**: FPS, frame time (ms) sparkline, loaded chunks (`loaded / 24,649`), visible/culled chunk counts, and worker queue depth.
 - **Triangle Savings Telemetry**: Total world baseline (`LOD0`) vs rendered triangles, with world-relative progress bars for **Grid Streaming**, **Frustum Culling**, **Hardware Occlusion**, **Dynamic LOD**, and **Total Savings**.
 - **World Persistence (`world_data/`)**: Seed input with **Generate World**, **Save World**, and **Load World** buttons.
-- **Optimization Toggles & Sliders**: Live checkboxes for every optimization stage plus sliders for bubble radius (`2–10` chunks), streaming delay (`0–500 ms`), LOD distance scale (`0.25x–2.50x`), and LOD popping delay (`0–2000 ms`).
+- **Optimization Toggles & Sliders**: Live checkboxes for `Frustum Culling`, `Occlusion Queries`, `Dynamic LOD`, `Show Chunk AABBs`, and `Color by LOD Level`, plus sliders for **Streaming Bubble Radius** (`2–78` chunks; `78 = Full World` with dynamic view-distance & fog scaling), streaming delay (`0–500 ms`), LOD distance scale (`0.25x–2.50x`), and LOD popping delay (`0–2000 ms`).
 
 ---
 

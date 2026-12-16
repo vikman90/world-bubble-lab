@@ -25,8 +25,8 @@ public:
     ChunkStreamer(const ChunkStreamer&) = delete;
     ChunkStreamer& operator=(const ChunkStreamer&) = delete;
 
-    /// Schedules missing chunks within the active bubble around `center`.
-    void updateBubble(core::ChunkCoord center, int radiusChunks,
+    /// Schedules missing chunks within the active bubble around `center` (or full grid).
+    void updateBubble(core::ChunkCoord center, int radiusChunks, bool fullWorld,
                       const std::unordered_set<core::ChunkCoord, core::ChunkCoordHash>& loadedSet);
 
     /// Moves up to `maxCount` completed chunks to the main OpenGL thread.

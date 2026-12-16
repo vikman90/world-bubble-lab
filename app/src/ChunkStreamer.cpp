@@ -41,7 +41,7 @@ const core::WorldConfig& ChunkStreamer::config() const noexcept {
 }
 
 void ChunkStreamer::updateBubble(
-    core::ChunkCoord center, int radiusChunks,
+    core::ChunkCoord center, int radiusChunks, bool fullWorld,
     const std::unordered_set<core::ChunkCoord, core::ChunkCoordHash>& loadedSet) {
     struct Candidate {
         core::ChunkCoord coord;
@@ -50,20 +50,35 @@ void ChunkStreamer::updateBubble(
 
     const int r = std::max(1, radiusChunks);
     std::vector<Candidate> needed;
-    needed.reserve(static_cast<size_t>((2 * r + 1) * (2 * r + 1)));
 
-    for (int dz = -r; dz <= r; ++dz) {
-        for (int dx = -r; dx <= r; ++dx) {
-            const int32_t cx = center.x + dx;
-            const int32_t cz = center.z + dz;
-            if (!config_.isValidChunk(cx, cz)) {
-                continue;
+    if (fullWorld) {
+        needed.reserve(config_.totalChunks());
+        for (int32_t cz = 0; cz < config_.gridChunksZ; ++cz) {
+            for (int32_t cx = 0; cx < config_.gridChunksX; ++cx) {
+                const core::ChunkCoord c{cx, cz};
+                if (loadedSet.contains(c)) {
+                    continue;
+                }
+                const int dx = cx - center.x;
+                const int dz = cz - center.z;
+                needed.push_back(Candidate{c, dx * dx + dz * dz});
             }
-            const core::ChunkCoord c{cx, cz};
-            if (loadedSet.contains(c)) {
-                continue;
+        }
+    } else {
+        needed.reserve(static_cast<size_t>((2 * r + 1) * (2 * r + 1)));
+        for (int dz = -r; dz <= r; ++dz) {
+            for (int dx = -r; dx <= r; ++dx) {
+                const int32_t cx = center.x + dx;
+                const int32_t cz = center.z + dz;
+                if (!config_.isValidChunk(cx, cz)) {
+                    continue;
+                }
+                const core::ChunkCoord c{cx, cz};
+                if (loadedSet.contains(c)) {
+                    continue;
+                }
+                needed.push_back(Candidate{c, dx * dx + dz * dz});
             }
-            needed.push_back(Candidate{c, dx * dx + dz * dz});
         }
     }
 
@@ -74,17 +89,19 @@ void ChunkStreamer::updateBubble(
     {
         std::lock_guard<std::mutex> lock(mutex_);
 
-        // Prune stale out-of-bubble entries from readyQueue_ so shrinking the bubble
-        // or moving quickly does not waste main-thread upload budget on old chunks.
-        const int keepMargin = r + 1;
-        for (auto it = readyQueue_.begin(); it != readyQueue_.end();) {
-            const int dx = std::abs(it->coord.x - center.x);
-            const int dz = std::abs(it->coord.z - center.z);
-            if (dx > keepMargin || dz > keepMargin) {
-                readySet_.erase(it->coord);
-                it = readyQueue_.erase(it);
-            } else {
-                ++it;
+        // Prune stale out-of-bubble entries from readyQueue_ when bubble radius shrinks
+        // so old far chunks do not waste main-thread upload budget.
+        if (!fullWorld) {
+            const int keepMargin = r + 1;
+            for (auto it = readyQueue_.begin(); it != readyQueue_.end();) {
+                const int dx = std::abs(it->coord.x - center.x);
+                const int dz = std::abs(it->coord.z - center.z);
+                if (dx > keepMargin || dz > keepMargin) {
+                    readySet_.erase(it->coord);
+                    it = readyQueue_.erase(it);
+                } else {
+                    ++it;
+                }
             }
         }
 

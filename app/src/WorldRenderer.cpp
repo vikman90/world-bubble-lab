@@ -255,20 +255,28 @@ RenderTelemetry WorldRenderer::renderFrame(const Camera& camera, const RenderSet
     };
 
     const int effectiveRadius =
-        settings.enableGridStreaming ? std::clamp(settings.bubbleRadiusChunks, 2, 10) : 11;
+        std::clamp(settings.bubbleRadiusChunks, RenderSettings::kMinBubbleRadius,
+                   RenderSettings::kMaxBubbleRadius);
+    const bool fullWorld = settings.isFullWorld();
 
     streamer_->setStreamDelayMs(settings.streamDelayMs);
 
-    std::unordered_set<core::ChunkCoord, core::ChunkCoordHash> loadedKeys;
-    loadedKeys.reserve(chunks_.size());
-    for (const auto& [coord, _] : chunks_) {
-        loadedKeys.insert(coord);
+    if (playerChunk != lastStreamCenter_ || effectiveRadius != lastStreamRadius_ ||
+        worldRevision_ != lastStreamRevision_) {
+        std::unordered_set<core::ChunkCoord, core::ChunkCoordHash> loadedKeys;
+        loadedKeys.reserve(chunks_.size());
+        for (const auto& [coord, _] : chunks_) {
+            loadedKeys.insert(coord);
+        }
+
+        streamer_->updateBubble(playerChunk, effectiveRadius, fullWorld, loadedKeys);
+        lastStreamCenter_ = playerChunk;
+        lastStreamRadius_ = effectiveRadius;
+        lastStreamRevision_ = worldRevision_;
     }
 
-    streamer_->updateBubble(playerChunk, effectiveRadius, loadedKeys);
-
     // Unload chunks that fell outside the active bubble (with +1 hysteresis ring).
-    if (settings.enableGridStreaming) {
+    if (!fullWorld) {
         const int unloadMargin = effectiveRadius + 1;
         for (auto it = chunks_.begin(); it != chunks_.end();) {
             const int dx = std::abs(it->first.x - playerChunk.x);
@@ -282,12 +290,11 @@ RenderTelemetry WorldRenderer::renderFrame(const Camera& camera, const RenderSet
         }
     }
 
-    auto ready = streamer_->consumeReadyChunks(12);
+    auto ready = streamer_->consumeReadyChunks(16);
     for (core::ChunkData& chunk : ready) {
         const int dx = std::abs(chunk.coord.x - playerChunk.x);
         const int dz = std::abs(chunk.coord.z - playerChunk.z);
-        if (!settings.enableGridStreaming ||
-            (dx <= effectiveRadius + 1 && dz <= effectiveRadius + 1)) {
+        if (fullWorld || (dx <= effectiveRadius + 1 && dz <= effectiveRadius + 1)) {
             uploadChunkToGpu(std::move(chunk));
         }
     }
@@ -392,8 +399,11 @@ RenderTelemetry WorldRenderer::renderFrame(const Camera& camera, const RenderSet
     const glm::vec3 activeRight = camera.activeRightVector();
     const glm::vec3 sunDir = glm::normalize(glm::vec3{0.48f, 0.72f, 0.50f});
     const glm::vec3 horizonColor{0.68f, 0.78f, 0.88f};
-    const float fogStart = 280.0f;
-    const float fogEnd = 820.0f;
+    const float bubbleMeters =
+        fullWorld ? (config_.worldSizeMeters * 0.85f)
+                  : (static_cast<float>(effectiveRadius) * config_.chunkSizeMeters + 128.0f);
+    const float fogStart = std::max(280.0f, bubbleMeters * 0.45f);
+    const float fogEnd = std::max(820.0f, bubbleMeters * 1.05f);
 
     // 3a. Terrain pass
     terrainShader_.use();
@@ -526,6 +536,7 @@ RenderTelemetry WorldRenderer::renderFrame(const Camera& camera, const RenderSet
 
 void WorldRenderer::regenerateWorld(uint32_t seed) {
     config_.worldSeed = seed;
+    ++worldRevision_;
     destroyAllChunks();
     streamer_->resetWorld(config_, false, worldDir_);
 }
@@ -548,6 +559,7 @@ bool WorldRenderer::loadWorld(const std::filesystem::path& worldDir, uint32_t& o
     config_ = meta->config;
     outSeed = config_.worldSeed;
     worldDir_ = worldDir;
+    ++worldRevision_;
     destroyAllChunks();
     streamer_->resetWorld(config_, true, worldDir_);
     return true;

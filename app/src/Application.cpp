@@ -173,6 +173,14 @@ int Application::run(bool smokeTest) {
         glClearColor(0.58f, 0.72f, 0.86f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
+        const float bubbleMeters =
+            settings_.isFullWorld()
+                ? (config_.worldSizeMeters * 1.15f)
+                : (static_cast<float>(settings_.bubbleRadiusChunks) * config_.chunkSizeMeters +
+                   200.0f);
+        camera_.farPlane = std::clamp(bubbleMeters * 1.15f, 950.0f, 14000.0f);
+        camera_.nearPlane = camera_.farPlane > 3000.0f ? 1.0f : 0.5f;
+
         lastTelemetry = renderer_.renderFrame(camera_, settings_, dt);
 
         bool droneMode = camera_.isDroneMode();
@@ -191,16 +199,24 @@ int Application::run(bool smokeTest) {
                     shutdown();
                     return 1;
                 }
-                // Phase 2: disable Grid Streaming and move +3 chunks on X
-                settings_.enableGridStreaming = false;
+                // Phase 2: expand bubble to Full World (78 chunks) and move +3 chunks on X
+                settings_.bubbleRadiusChunks = RenderSettings::kMaxBubbleRadius;
                 camera_.setPosition(camera_.playerPosition() + glm::vec3{192.0f, 0.0f, 0.0f});
             } else if (frame == 30) {
-                // Phase 3: re-enable Grid Streaming and move +4 chunks on X
-                settings_.enableGridStreaming = true;
+                if (lastTelemetry.loadedChunks <= 121) {
+                    std::cerr << "Smoke test failed: Full World mode did not expand beyond 121 "
+                                 "chunks (loaded="
+                              << lastTelemetry.loadedChunks << ")\n";
+                    shutdown();
+                    return 1;
+                }
+                // Phase 3: shrink bubble back to radius 5 and move +4 chunks on X
+                settings_.bubbleRadiusChunks = 5;
                 camera_.setPosition(camera_.playerPosition() + glm::vec3{256.0f, 0.0f, 0.0f});
             } else if (frame >= 55) {
-                if (lastTelemetry.loadedChunks == 0 || lastTelemetry.pendingStreamChunks > 600) {
-                    std::cerr << "Smoke test failed: streaming recovery anomaly (loaded="
+                if (lastTelemetry.loadedChunks == 0 || lastTelemetry.loadedChunks > 169 ||
+                    lastTelemetry.pendingStreamChunks > 200) {
+                    std::cerr << "Smoke test failed: bubble shrink recovery anomaly (loaded="
                               << lastTelemetry.loadedChunks
                               << ", pending=" << lastTelemetry.pendingStreamChunks << ")\n";
                     shutdown();

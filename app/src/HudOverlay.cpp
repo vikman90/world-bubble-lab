@@ -184,14 +184,26 @@ void HudOverlay::draw(const RenderTelemetry& telemetry, RenderSettings& settings
         }
 
         ImGui::SeparatorText("Real-Time Optimizations");
-        ImGui::Checkbox("Grid Streaming (Bubble)", &settings.enableGridStreaming);
         ImGui::Checkbox("Frustum Culling (6 Planes)", &settings.enableFrustumCulling);
         ImGui::Checkbox("Occlusion Queries (Hardware)", &settings.enableOcclusionQueries);
         ImGui::Checkbox("Dynamic LOD (LOD0/1/2 + Billboard)", &settings.enableDynamicLod);
         ImGui::Checkbox("Show Chunk AABBs", &settings.showDebugAabbs);
         ImGui::Checkbox("Color by LOD Level", &settings.colorByLod);
 
-        ImGui::SliderInt("Bubble Radius (chunks)", &settings.bubbleRadiusChunks, 2, 10);
+        const char* radiusFmt =
+            settings.isFullWorld() ? "78 (Full World - Streaming Off)" : "%d chunks";
+        ImGui::SliderInt("Streaming Bubble Radius", &settings.bubbleRadiusChunks,
+                         RenderSettings::kMinBubbleRadius, RenderSettings::kMaxBubbleRadius,
+                         radiusFmt);
+        if (settings.isFullWorld()) {
+            ImGui::TextDisabled("Active window: Full World 157x157 (24,649 chunks, 10x10 km)");
+        } else {
+            const int side = settings.bubbleRadiusChunks * 2 + 1;
+            const int maxChunks = side * side;
+            const float diameterKm = (static_cast<float>(side) * 64.0f) * 0.001f;
+            ImGui::TextDisabled("Active window: %dx%d (max %d chunks, %.2f km)", side, side,
+                                maxChunks, diameterKm);
+        }
         ImGui::SliderInt("Streaming Delay (ms)", &settings.streamDelayMs, 0, 500);
         ImGui::SliderFloat("LOD Distance Scale", &settings.lodDistanceScale, 0.25f, 2.50f, "%.2fx");
         ImGui::SliderFloat("LOD Popping Delay (ms)", &settings.lodPoppingDelayMs, 0.0f, 2000.0f,
