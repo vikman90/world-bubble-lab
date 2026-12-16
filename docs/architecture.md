@@ -43,12 +43,15 @@ sequenceDiagram
 - `WorldRenderer::renderFrame()` bounds GPU uploads to **16 chunks per frame**, refreshes the streaming queue only when the player chunk, bubble radius, or world revision changes, and adds a `+1` chunk hysteresis ring before unloading chunks (`unloadMargin = effectiveRadius + 1`, disabled when radius is set to `78 = Full World`), preventing frame-time spikes or thrashing along chunk borders.
 - An **epoch counter** (`std::atomic<uint64_t> epoch_`) invalidates in-flight jobs cleanly when the user clicks **Generate World** or **Load World**.
 
-### 2. Non-Blocking Hardware Occlusion Queries (`OcclusionSystem`)
+### 2. Non-Blocking Hardware Occlusion Queries (`OcclusionSystem` — CHC++ Style)
 - Issuing a `GL_ANY_SAMPLES_PASSED` query and reading `GL_QUERY_RESULT` in the same frame stalls the CPU until the GPU finishes rasterizing.
 - Instead, `OcclusionSystem` checks `GL_QUERY_RESULT_AVAILABLE` at the start of each frame:
   - If available, it reads the previous frame's result (`anySamples == GL_FALSE` marks the chunk occluded).
   - If not yet available, it keeps the previous visibility state with zero CPU-GPU stall.
-- Chunks containing the camera or within `96 m` of `playerPos` bypass occlusion culling so the camera's immediate surroundings can never self-occlude.
+- To avoid GPU pipeline-barrier overhead at large bubble radii, `WorldRenderer` applies **CHC++-style temporal coherence and cost-aware budgeting**:
+  - **Temporal Cooldown**: Visible chunks wait **6–11 staggered frames** (`6 + chunkSeed % 6`) before re-querying; occluded chunks are re-tested after `1` frame so newly revealed terrain appears promptly.
+  - **Cost-Aware Filtering**: Chunks near the camera (`< 96 m` or containing `playerPos`) and distant cheap `Billboard` chunks (`dist > lod2MaxDist` when Dynamic LOD is active) skip occlusion queries altogether.
+  - **Per-Frame Budget**: At most **64** occlusion queries are issued per frame (prioritizing previously occluded and closest chunks).
 - Proxy AABBs are drawn after the main terrain/prop depth pass with `glColorMask(GL_FALSE, ...)` and `glDepthMask(GL_FALSE)`.
 
 ### 3. Drone Camera Mode (`Camera::setDroneMode`)

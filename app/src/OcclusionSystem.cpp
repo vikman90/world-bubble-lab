@@ -59,9 +59,10 @@ void OcclusionSystem::destroy() noexcept {
     }
 }
 
-void OcclusionSystem::pollResult(ChunkOcclusionState& state) const noexcept {
+bool OcclusionSystem::pollResult(ChunkOcclusionState& state,
+                                 uint32_t visibleCooldownFrames) const noexcept {
     if (!state.queryPending || state.queryId == 0) {
-        return;
+        return false;
     }
 
     GLuint available = GL_FALSE;
@@ -71,7 +72,10 @@ void OcclusionSystem::pollResult(ChunkOcclusionState& state) const noexcept {
         glGetQueryObjectuiv(state.queryId, GL_QUERY_RESULT, &anySamples);
         state.occluded = (anySamples == GL_FALSE);
         state.queryPending = false;
+        state.cooldownFrames = state.occluded ? 1u : visibleCooldownFrames;
+        return true;
     }
+    return false;
 }
 
 void OcclusionSystem::beginProxyPass(const glm::mat4& viewProj) const noexcept {
@@ -84,10 +88,10 @@ void OcclusionSystem::beginProxyPass(const glm::mat4& viewProj) const noexcept {
     glBindVertexArray(vao_);
 }
 
-void OcclusionSystem::issueBoxQuery(ChunkOcclusionState& state,
+bool OcclusionSystem::issueBoxQuery(ChunkOcclusionState& state,
                                     const core::AABB& box) const noexcept {
     if (state.queryPending) {
-        return;
+        return false;
     }
     if (state.queryId == 0) {
         glGenQueries(1, &state.queryId);
@@ -101,6 +105,7 @@ void OcclusionSystem::issueBoxQuery(ChunkOcclusionState& state,
     glEndQuery(GL_ANY_SAMPLES_PASSED);
 
     state.queryPending = true;
+    return true;
 }
 
 void OcclusionSystem::endProxyPass() const noexcept {

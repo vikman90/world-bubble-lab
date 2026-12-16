@@ -33,6 +33,7 @@ struct RenderSettings {
     bool enableFrustumCulling = true;
     bool enableOcclusionQueries = true;
     bool enableDynamicLod = true;
+    bool enableVSync = true;
     bool showDebugAabbs = false;
     bool colorByLod = false;
     int bubbleRadiusChunks = 5;
@@ -54,6 +55,7 @@ struct RenderTelemetry {
     size_t visibleChunks = 0;
     size_t frustumCulledChunks = 0;
     size_t occlusionCulledChunks = 0;
+    size_t occlusionQueriesIssued = 0;
     size_t pendingStreamChunks = 0;
     uint32_t totalWorldChunks = 0;
 };

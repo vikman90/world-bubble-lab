@@ -136,6 +136,7 @@ void HudOverlay::draw(const RenderTelemetry& telemetry, RenderSettings& settings
         ImGui::Text("Visible: %zu   |   Frustum culled: %zu   |   Occlusion culled: %zu",
                     telemetry.visibleChunks, telemetry.frustumCulledChunks,
                     telemetry.occlusionCulledChunks);
+        ImGui::Text("Occlusion queries/frame: %zu", telemetry.occlusionQueriesIssued);
 
         ImGui::SeparatorText("Triangle & Savings Telemetry");
         ImGui::Text("World Total (LOD0): %s tris",
@@ -185,8 +186,9 @@ void HudOverlay::draw(const RenderTelemetry& telemetry, RenderSettings& settings
 
         ImGui::SeparatorText("Real-Time Optimizations");
         ImGui::Checkbox("Frustum Culling (6 Planes)", &settings.enableFrustumCulling);
-        ImGui::Checkbox("Occlusion Queries (Hardware)", &settings.enableOcclusionQueries);
+        ImGui::Checkbox("Occlusion Queries (CHC++ Budget)", &settings.enableOcclusionQueries);
         ImGui::Checkbox("Dynamic LOD (LOD0/1/2 + Billboard)", &settings.enableDynamicLod);
+        ImGui::Checkbox("VSync (60 Hz Cap)", &settings.enableVSync);
         ImGui::Checkbox("Show Chunk AABBs", &settings.showDebugAabbs);
         ImGui::Checkbox("Color by LOD Level", &settings.colorByLod);
 

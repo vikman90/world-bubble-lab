@@ -338,17 +338,25 @@ RenderTelemetry WorldRenderer::renderFrame(const Camera& camera, const RenderSet
         }
         telemetry.counts.afterFrustumTriangles += gpu.lod0TotalTris;
 
-        if (settings.enableOcclusionQueries) {
-            occlusion_.pollResult(gpu.occlusion);
+        const float dist = glm::length(gpu.centerPos - playerPos);
+        const bool nearCamera = gpu.bounds.containsPoint(playerPos) || dist < 96.0f;
+        const bool eligibleForOcclusion =
+            settings.enableOcclusionQueries && !nearCamera &&
+            (!settings.enableDynamicLod || dist <= thresholds.lod2MaxDist);
+
+        if (eligibleForOcclusion) {
+            const uint32_t staggeredCooldown = 6u + (gpu.data.chunkSeed % 6u);
+            occlusion_.pollResult(gpu.occlusion, staggeredCooldown);
+            if (!gpu.occlusion.queryPending && gpu.occlusion.cooldownFrames > 0) {
+                --gpu.occlusion.cooldownFrames;
+            }
         } else {
             gpu.occlusion.occluded = false;
             gpu.occlusion.queryPending = false;
+            gpu.occlusion.cooldownFrames = 0;
         }
 
-        const float dist = glm::length(gpu.centerPos - playerPos);
-        const bool nearCamera = gpu.bounds.containsPoint(playerPos) || dist < 96.0f;
-        const bool isOccluded =
-            settings.enableOcclusionQueries && !nearCamera && gpu.occlusion.occluded;
+        const bool isOccluded = eligibleForOcclusion && gpu.occlusion.occluded;
 
         if (isOccluded) {
             ++telemetry.occlusionCulledChunks;
@@ -503,22 +511,52 @@ RenderTelemetry WorldRenderer::renderFrame(const Camera& camera, const RenderSet
     // 3d. Sky-dome pass (rendered last at depth 1.0 so terrain occludes sky fragments)
     skyDome_.render(activeView, activeProj, sunDir, horizonColor);
 
-    // 3e. Non-blocking hardware occlusion queries for next frame (against player view-projection)
+    // 3e. Non-blocking CHC++-style hardware occlusion queries (cost-aware, staggered, budgeted)
     if (settings.enableOcclusionQueries) {
-        const glm::mat4 playerVp = camera.playerViewProjectionMatrix();
-        occlusion_.beginProxyPass(playerVp);
+        struct OcclusionCandidate {
+            ChunkGpu* gpu = nullptr;
+            float dist = 0.0f;
+            bool wasOccluded = false;
+        };
+
+        std::vector<OcclusionCandidate> candidates;
+        candidates.reserve(chunks_.size());
         for (auto& [coord, gpu] : chunks_) {
             if (settings.enableFrustumCulling && !playerFrustum.intersects(gpu.bounds)) {
                 continue;
             }
             const float dist = glm::length(gpu.centerPos - playerPos);
-            if (gpu.bounds.containsPoint(playerPos) || dist < 96.0f) {
-                gpu.occlusion.occluded = false;
+            const bool nearCamera = gpu.bounds.containsPoint(playerPos) || dist < 96.0f;
+            if (nearCamera || (settings.enableDynamicLod && dist > thresholds.lod2MaxDist)) {
                 continue;
             }
-            occlusion_.issueBoxQuery(gpu.occlusion, gpu.bounds);
+            if (gpu.occlusion.queryPending || gpu.occlusion.cooldownFrames > 0) {
+                continue;
+            }
+            candidates.push_back(OcclusionCandidate{&gpu, dist, gpu.occlusion.occluded});
         }
-        occlusion_.endProxyPass();
+
+        std::sort(candidates.begin(), candidates.end(),
+                  [](const OcclusionCandidate& a, const OcclusionCandidate& b) {
+                      if (a.wasOccluded != b.wasOccluded) {
+                          return a.wasOccluded > b.wasOccluded;
+                      }
+                      return a.dist < b.dist;
+                  });
+
+        constexpr size_t kMaxQueriesPerFrame = 64;
+        const size_t queryBudget = std::min(kMaxQueriesPerFrame, candidates.size());
+        if (queryBudget > 0) {
+            const glm::mat4 playerVp = camera.playerViewProjectionMatrix();
+            occlusion_.beginProxyPass(playerVp);
+            for (size_t i = 0; i < queryBudget; ++i) {
+                if (occlusion_.issueBoxQuery(candidates[i].gpu->occlusion,
+                                             candidates[i].gpu->bounds)) {
+                    ++telemetry.occlusionQueriesIssued;
+                }
+            }
+            occlusion_.endProxyPass();
+        }
     }
 
     // 3f. Debug wireframes (frozen player frustum + color-coded chunk AABBs)

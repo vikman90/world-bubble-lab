@@ -36,6 +36,7 @@ private:
 
     bool prevTabDown_ = false;
     bool prevDroneKeyDown_ = false;
+    bool appliedVSync_ = true;
     bool firstMouse_ = true;
     double lastMouseX_ = 0.0;
     double lastMouseY_ = 0.0;

@@ -89,7 +89,7 @@ ctest --test-dir build --output-on-failure
 - **Performance & Streaming**: FPS, frame time (ms) sparkline, loaded chunks (`loaded / 24,649`), visible/culled chunk counts, and worker queue depth.
 - **Triangle Savings Telemetry**: Total world baseline (`LOD0`) vs rendered triangles, with world-relative progress bars for **Grid Streaming**, **Frustum Culling**, **Hardware Occlusion**, **Dynamic LOD**, and **Total Savings**.
 - **World Persistence (`world_data/`)**: Seed input with **Generate World**, **Save World**, and **Load World** buttons.
-- **Optimization Toggles & Sliders**: Live checkboxes for `Frustum Culling`, `Occlusion Queries`, `Dynamic LOD`, `Show Chunk AABBs`, and `Color by LOD Level`, plus sliders for **Streaming Bubble Radius** (`2–78` chunks; `78 = Full World` with dynamic view-distance & fog scaling), streaming delay (`0–500 ms`), LOD distance scale (`0.25x–2.50x`), and LOD popping delay (`0–2000 ms`).
+- **Optimization Toggles & Sliders**: Live checkboxes for `Frustum Culling`, `Occlusion Queries` (CHC++ temporal cooldown & 64/frame cap), `Dynamic LOD`, `VSync (60 Hz Cap)`, `Show Chunk AABBs`, and `Color by LOD Level`, plus sliders for **Streaming Bubble Radius** (`2–78` chunks; `78 = Full World` with dynamic view-distance & fog scaling), streaming delay (`0–500 ms`), LOD distance scale (`0.25x–2.50x`), and LOD popping delay (`0–2000 ms`).
 
 ---
 

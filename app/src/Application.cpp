@@ -91,7 +91,8 @@ int Application::run(bool smokeTest) {
         return 1;
     }
     glfwMakeContextCurrent(window_);
-    glfwSwapInterval(1);
+    appliedVSync_ = settings_.enableVSync;
+    glfwSwapInterval(appliedVSync_ ? 1 : 0);
 
     if (!gladLoadGLLoader(reinterpret_cast<GLADloadproc>(glfwGetProcAddress))) {
         std::cerr << "Failed to initialize GLAD\n";
@@ -161,6 +162,11 @@ int Application::run(bool smokeTest) {
 
         glfwPollEvents();
         processInput(dt);
+
+        if (settings_.enableVSync != appliedVSync_) {
+            appliedVSync_ = settings_.enableVSync;
+            glfwSwapInterval(appliedVSync_ ? 1 : 0);
+        }
 
         int fbW = 1440;
         int fbH = 900;
